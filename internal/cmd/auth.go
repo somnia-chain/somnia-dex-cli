@@ -101,7 +101,14 @@ func (a *app) requireAuth(cmd *cobra.Command) error {
 // buildSIWE constructs an ERC-4361 Sign-In with Ethereum message.
 func buildSIWE(apiURL, address, nonce string) string {
 	u, _ := url.Parse(apiURL)
-	now := time.Now().UTC().Format(time.RFC3339)
+	now := time.Now().UTC()
+	issuedAt := now.Format(time.RFC3339)
+	// Expiry 5 minutes from now (RFC3339 format)
+	expiresAt := now.Add(5 * time.Minute).Format(time.RFC3339)
+
+	// Chain ID derived from network config (testnet vs mainnet)
+	chainID := getChainIDForAPI(apiURL)
+
 	return fmt.Sprintf(`%s wants you to sign in with your Ethereum account:
 %s
 
@@ -109,7 +116,18 @@ Sign in to Somnia DEX
 
 URI: %s
 Version: 1
-Chain ID: 50312
+Chain ID: %d
 Nonce: %s
-Issued At: %s`, u.Host, address, apiURL, nonce, now)
+Issued At: %s
+Expiration Time: %s`, u.Host, address, apiURL, chainID, nonce, issuedAt, expiresAt)
+}
+
+// getChainIDForAPI returns the correct chain ID based on the API URL.
+func getChainIDForAPI(apiURL string) int64 {
+	// Testnet (Shannon) uses chain ID 50312
+	// Mainnet uses chain ID 5031
+	if apiURL == testnetAPIURL || (len(testnetAPIURL) > 0 && apiURL == testnetAPIURL) {
+		return 50312
+	}
+	return 5031
 }

@@ -71,6 +71,21 @@ func (e *ethClient) SignPersonal(message string) (string, error) {
 func (e *ethClient) SignAndSend(tx *api.Transaction, label string) (*types.Receipt, error) {
 	e.log.Debug("unsigned tx", "to", tx.To, "value", tx.Value, "chainId", tx.ChainID, "data", tx.Data)
 
+	// Validate chain ID against known networks to prevent cross-chain signing attacks.
+	knownChains := map[int64]bool{
+		5031:   true, // Somnia Mainnet
+		50312:  true, // Somnia Shannon Testnet
+	}
+
+	chainID := new(big.Int)
+	if _, ok := chainID.SetString(tx.ChainID, 10); !ok {
+		return nil, fmt.Errorf("invalid chain ID: %s", tx.ChainID)
+	}
+
+	if !knownChains[chainID.Int64()] {
+		return nil, fmt.Errorf("refusing to sign: unexpected chain ID %d (expected 5031 or 50312)", chainID.Int64())
+	}
+
 	rc, err := rpc.DialOptions(context.Background(), e.rpcURL,
 		rpc.WithHTTPClient(&http.Client{
 			Transport: &debugTransport{base: http.DefaultTransport, log: e.log},
@@ -91,10 +106,6 @@ func (e *ethClient) SignAndSend(tx *api.Transaction, label string) (*types.Recei
 		if _, ok := value.SetString(tx.Value, 10); !ok {
 			return nil, fmt.Errorf("invalid tx value: %s", tx.Value)
 		}
-	}
-	chainID := new(big.Int)
-	if _, ok := chainID.SetString(tx.ChainID, 10); !ok {
-		return nil, fmt.Errorf("invalid chain ID: %s", tx.ChainID)
 	}
 
 	var gasLimit uint64
@@ -180,7 +191,7 @@ func loadKeyFromEnv() (*ecdsa.PrivateKey, error) {
 		return nil, fmt.Errorf("DREAMDEX_PRIVATE_KEY not set")
 	}
 	raw = strings.TrimPrefix(strings.TrimPrefix(raw, "0x"), "0X")
-	return crypto.HexToECDSA(raw)
+	return crypto.HexToECDSA(raw), nil
 }
 
 // loadKeyFromKeystore decrypts the first account in the keystore directory.
@@ -288,7 +299,7 @@ func waitForReceipt(ctx context.Context, ec *ethclient.Client, hash common.Hash)
 	for {
 		select {
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return nil, ctx.Done()
 		case <-tick.C:
 			receipt, err := ec.TransactionReceipt(ctx, hash)
 			if err == nil {
@@ -311,6 +322,11 @@ func (d *debugTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		req.Body = io.NopCloser(bytes.NewReader(reqBody))
 	}
 	if len(reqBody) > 0 {
+		// Redact Authorization header to prevent JWT leakage in logs
+		authHeader := req.Header.Get("Authorization")
+		if authHeader != "" {
+			req.Header.Set("Authorization", "Bearer [REDACTED]")
+		}
 		d.log.Debug("rpc >>", "method", req.Method, "url", req.URL.String(), "body", string(reqBody))
 	}
 
