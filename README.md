@@ -1,5 +1,10 @@
 # dreamDEX CLI
 
+> **Deprecated.** This CLI talks to the legacy dreamDEX API, which is being retired, so it will stop working.
+> For market data use BEEF /v0: `https://mainnet.markets-api.smk.somnia.host/v0` (mainnet) or
+> `https://testnet.markets-api.smk.somnia.host/v0` (testnet). For trading use the Markets SDK,
+> [`@somnia-chain/markets-sdk`](https://www.npmjs.com/package/@somnia-chain/markets-sdk) on npm.
+
 A non-custodial trading client for [dreamDEX](https://dreamdex.io) on the [Somnia](https://somnia.network) blockchain.
 
 ## Install
